@@ -181,7 +181,7 @@ type SwaggerUIConfig struct {
     // Default: "/swagger"
     Path string
 
-    // SpecPath for YAML endpoint. Must differ from Path.
+    // SpecPath for YAML endpoint. Must differ from Path (after defaults).
     // Default: "/swagger.yaml"
     SpecPath string
 
@@ -287,11 +287,11 @@ _ = spec.Servers // safe
 
 - **`nil` spec** — the YAML endpoint returns an empty `200 OK`.
 - **Marshalling failure** — the spec is serialized once at startup; if that fails, the YAML endpoint returns `500` on each request instead of panicking.
-- **`Path` == `SpecPath`** in `SwaggerUIConfig` — the UI would be unreachable, so that path returns `500` with an explanatory message.
+- **`Path` == `SpecPath`** in `SwaggerUIConfig` (compared after defaults are applied, so setting only `Path: "/swagger.yaml"` also collides) — the UI would be unreachable, so that path returns `500` with an explanatory message for every HTTP method.
 
 ### Spec Path Escaping
 
-`SpecPath` is JS-escaped before it is embedded in the Swagger UI HTML, so any path value is safe.
+`SpecPath` is JS-escaped before it is embedded in the Swagger UI HTML, so it cannot break out of the script. It is still matched literally against the request path, so use a plain path without a query string or fragment.
 
 ### CDN Dependencies
 
