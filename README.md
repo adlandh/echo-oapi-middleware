@@ -3,9 +3,9 @@
 [![Go Reference](https://pkg.go.dev/badge/github.com/adlandh/echo-oapi-middleware/v2.svg)](https://pkg.go.dev/github.com/adlandh/echo-oapi-middleware/v2)
 [![Go Report Card](https://goreportcard.com/badge/github.com/adlandh/echo-oapi-middleware)](https://goreportcard.com/report/github.com/adlandh/echo-oapi-middleware)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
-[![Go Version](https://img.shields.io/badge/Go-1.25%2B-blue)](https://go.dev/)
+[![Go Version](https://img.shields.io/badge/Go-1.26%2B-blue)](https://go.dev/)
 
-Echo middleware for serving OpenAPI/Swagger specifications and UI. Type-safe, zero-dependency (except for Echo and kin-openapi).
+Echo middleware for serving OpenAPI/Swagger specifications and UI. Type-safe, with no dependencies beyond Echo, kin-openapi and yaml.v3.
 
 ## Features
 
@@ -13,7 +13,7 @@ Echo middleware for serving OpenAPI/Swagger specifications and UI. Type-safe, ze
 |---------|-------------|
 | 🚀 **Type-Safe** | Uses `*openapi3.T` — no runtime parsing errors |
 | 📄 **YAML Auto-Serialization** | Specs serialized to YAML automatically |
-| 🎨 **Swagger UI** | Built-in UI with CDN (works offline with local assets) |
+| 🎨 **Swagger UI** | Built-in UI, assets loaded from the unpkg CDN |
 | ⚙️ **Fully Configurable** | Custom paths for UI and spec endpoints |
 | 🛡️ **Non-Mutating** | Original spec object is never modified |
 | 📝 **HEAD Support** | Correct Content-Length for HEAD requests |
@@ -82,7 +82,7 @@ func main() {
         Paths:   &openapi3.Paths{},
     }
 
-    // Serves UI at GET /swagger, /swagger/, /swagger/index.html
+    // Serves UI at GET /swagger, /swagger/, /swagger/index.html, /swagger/index.htm
     // Serves YAML at GET /swagger.yaml
     e.Use(echooapimiddleware.SwaggerUI(spec))
 
@@ -146,6 +146,7 @@ func SwaggerUI(spec *openapi3.T) echo.MiddlewareFunc
 | `/swagger` | GET, HEAD | `text/html; charset=utf-8` |
 | `/swagger/` | GET, HEAD | `text/html; charset=utf-8` |
 | `/swagger/index.html` | GET, HEAD | `text/html; charset=utf-8` |
+| `/swagger/index.htm` | GET, HEAD | `text/html; charset=utf-8` |
 | `/swagger.yaml` | GET, HEAD | `text/yaml; charset=utf-8` |
 
 ### SwaggerUIWithConfig
@@ -180,7 +181,7 @@ type SwaggerUIConfig struct {
     // Default: "/swagger"
     Path string
 
-    // SpecPath for YAML endpoint.
+    // SpecPath for YAML endpoint. Must differ from Path (after defaults).
     // Default: "/swagger.yaml"
     SpecPath string
 
@@ -244,22 +245,16 @@ e.Use(echooapimiddleware.SwaggerYamlWithConfig(spec, echooapimiddleware.SwaggerY
 ### Load Spec from File
 
 ```go
-import (
-    "io"
-    "os"
-    "gopkg.in/yaml.v3"
-)
-
 func main() {
-    f, _ := os.Open("openapi.yaml")
-    defer f.Close()
+    e := echo.New()
 
-    data, _ := io.ReadAll(f)
+    spec, err := openapi3.NewLoader().LoadFromFile("openapi.yaml")
+    if err != nil {
+        log.Fatal(err)
+    }
 
-    var spec openapi3.T
-    yaml.Unmarshal(data, &spec)
-
-    e.Use(echooapimiddleware.SwaggerUI(&spec))
+    e.Use(echooapimiddleware.SwaggerUI(spec))
+    // ...
 }
 ```
 
@@ -288,6 +283,16 @@ _ = spec.Servers // safe
 - **HEAD** — returns headers only (Content-Length set correctly)
 - Other methods pass through to next handler
 
+### Error Handling
+
+- **`nil` spec** — the YAML endpoint returns an empty `200 OK`.
+- **Marshalling failure** — the spec is serialized once at startup; if that fails, the YAML endpoint returns `500` on each request instead of panicking.
+- **`Path` == `SpecPath`** in `SwaggerUIConfig` (compared after defaults are applied, so setting only `Path: "/swagger.yaml"` also collides) — the UI would be unreachable, so that path returns `500` with an explanatory message for every HTTP method.
+
+### Spec Path Escaping
+
+`SpecPath` is JS-escaped before it is embedded in the Swagger UI HTML, so it cannot break out of the script. It is still matched literally against the request path, so use a plain path without a query string or fragment.
+
 ### CDN Dependencies
 
 Swagger UI loads from unpkg CDN:
@@ -306,7 +311,7 @@ For offline use, you'll need to serve these assets separately or use a local cop
 
 ## Requirements
 
-- Go 1.25+
+- Go 1.26+
 - [Echo v5](https://echo.labstack.com/) — `github.com/labstack/echo/v5`
 - [kin-openapi](https://github.com/getkin/kin-openapi) — `github.com/getkin/kin-openapi`
 
