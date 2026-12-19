@@ -4,7 +4,7 @@ go 1.26
 
 require (
 	github.com/getkin/kin-openapi v0.154.0
-	github.com/labstack/echo/v5 v5.4.7
+	github.com/labstack/echo/v5 v5.5.0
 	gopkg.in/yaml.v3 v3.0.1
 )
 
